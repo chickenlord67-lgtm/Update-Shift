@@ -1,12 +1,34 @@
 {
-    "geode": "3.0.0",
-    "gd": {
-        "android": "2.208"
-    },
-    "id": "sussy.update-shift",
-    "name": "Update Shift",
-    "version": "v1.0.0",
-    "developer": "sussy",
-    "description": "Restrict editor to a specific GD version",
-    "binary": "update-shift"
+	"geode": "4.0.0",
+	"gd": {
+		"android": "2.2091",
+		"win": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "sussy.version-editor",
+	"name": "Version Editor",
+	"version": "v1.0.0",
+	"developer": "sussy",
+	"description": "Switch editor object limits and features to any major GD update from 1.0 to 2.2. Perfect for recreating old-style levels.",
+	"dependencies": [
+		{
+			"id": "geode.node-ids",
+			"version": ">=1.20.0",
+			"importance": "required"
+		}
+	],
+	"links": {
+		"community": "https://discord.com/invite/Eqm9wYZaBC"
+	},
+	"tags": ["editor", "utility", "quality-of-life"],
+	"settings": {
+		"default-version": {
+			"name": "Default Version",
+			"description": "Version selected when you open the editor",
+			"type": "string",
+			"default": "2.2",
+			"one-of": ["1.0", "1.3", "1.6", "1.7", "1.8", "1.9", "2.0", "2.1", "2.2"]
+		}
+	}
 }
