@@ -1,122 +1,104 @@
-// update-shift | main.cpp
-// target: GD 2.206 | android arm64 + windows x64
+// VersionEditor - Geode mod for Geometry Dash 2.2091
+// Android-first, GitHub Actions ready
+// Language: C++20 | Runtime: Geode v6 / GD 2.2091
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
-#include <Geode/binding/EditorUI.hpp>
-#include <Geode/binding/LevelEditorLayer.hpp>
-#include <Geode/loader/Mod.hpp>
+#include <Geode/ui/Popup.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/binding/ButtonSprite.hpp>
+#include <Geode/binding/FLAlertLayer.hpp>
+#include <Geode/binding/GameManager.hpp>
+#include <Geode/utils/cocos.hpp>
+#include <map>
+#include <string>
 
 using namespace geode::prelude;
 
-enum class GDVersion {
-    V1_0, V1_1, V1_2, V1_3, V1_4,
-    V1_5, V1_6, V1_7, V1_8, V1_9,
-    V2_0, V2_1, V2_2
+// Historical major-update object limits (patches ignored)
+static const std::map<std::string, int> VERSION_LIMITS = {
+    {"1.0", 4000},
+    {"1.3", 6000},
+    {"1.6", 8000},
+    {"1.7", 10000},
+    {"1.8", 12000},
+    {"1.9", 15000},   // 1.92 was 20000 – we use the classic 1.9 number
+    {"2.0", 30000},
+    {"2.1", 80000},   // hard limit of 2.1 era
+    {"2.2", 0}        // 0 = unlimited
 };
 
-static const std::vector<std::string> VERSION_NAMES = {
-    "1.0","1.1","1.2","1.3","1.4",
-    "1.5","1.6","1.7","1.8","1.9",
-    "2.0","2.1","2.2"
-};
+static std::string g_currentVersion = "2.2";
+static int g_currentLimit = 0; // 0 = unlimited
 
-struct VersionProfile {
-    std::string name;
-    bool hasShip;
-    bool hasUFO;
-    bool hasBall;
-    bool hasWave;
-    bool hasRobot;
-    bool hasSpider;
-    bool hasSwing;
-    bool hasPlatformer;
-    bool hasDashOrb;
-    bool hasCameraTriggers;
-    int  maxObjectTab;
-    int  objectLimit;
-};
-
-static const std::vector<VersionProfile> PROFILES = {
-    { "1.0", false, false, false, false, false, false, false, false, false, false, 1, 2000  },
-    { "1.1", true,  false, false, false, false, false, false, false, false, false, 1, 2000  },
-    { "1.2", true,  true,  false, false, false, false, false, false, false, false, 2, 2000  },
-    { "1.3", true,  true,  true,  false, false, false, false, false, false, false, 2, 2000  },
-    { "1.4", true,  true,  true,  false, false, false, false, false, false, false, 3, 3000  },
-    { "1.5", true,  true,  true,  true,  false, false, false, false, false, false, 3, 3000  },
-    { "1.6", true,  true,  true,  true,  true,  false, false, false, false, false, 4, 4000  },
-    { "1.7", true,  true,  true,  true,  true,  true,  false, false, false, false, 4, 4000  },
-    { "1.8", true,  true,  true,  true,  true,  true,  false, false, false, false, 5, 6000  },
-    { "1.9", true,  true,  true,  true,  true,  true,  false, false, false, false, 6, 8000  },
-    { "2.0", true,  true,  true,  true,  true,  true,  false, false, false, false, 7, 10000 },
-    { "2.1", true,  true,  true,  true,  true,  true,  false, false, true,  false, 8, 40000 },
-    { "2.2", true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  9, 99999 },
-};
-
-static GDVersion g_currentVersion = GDVersion::V2_2;
-
-const VersionProfile& getProfile() {
-    return PROFILES[static_cast<int>(g_currentVersion)];
-}
-
-class VersionPickerPopup : public geode::Popup<> {
+class VersionPickerPopup : public Popup<> {
 protected:
     bool setup() override {
-        this->setTitle("Update Shift");
+        m_closeBtn->setVisible(true);
+        this->setTitle("Select Editor Version");
 
-        auto winSize = CCDirector::get()->getWinSize();
-        float yOffset = (VERSION_NAMES.size() - 1) * 22.f / 2.f;
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto menu = CCMenu::create();
+        menu->setPosition({0, 0});
+        m_mainLayer->addChild(menu);
 
-        for (int i = (int)VERSION_NAMES.size() - 1; i >= 0; i--) {
+        float y = 180.f;
+        float xLeft = winSize.width / 2 - 110.f;
+        float xRight = winSize.width / 2 + 10.f;
+        int col = 0;
+
+        for (auto const& [ver, limit] : VERSION_LIMITS) {
+            std::string label = ver;
+            if (limit == 0) label += " (∞)";
+            else label += " (" + std::to_string(limit) + ")";
+
             auto btn = CCMenuItemSpriteExtra::create(
-                ButtonSprite::create(
-                    VERSION_NAMES[i].c_str(), 80, true, "bigFont.fnt",
-                    (g_currentVersion == static_cast<GDVersion>(i))
-                        ? "GJ_button_02.png"
-                        : "GJ_button_01.png",
-                    30.f, 0.8f
-                ),
+                ButtonSprite::create(label.c_str(), "bigFont.fnt", "GJ_button_01.png", 0.55f),
                 this,
-                menu_selector(VersionPickerPopup::onVersionSelect)
+                menu_selector(VersionPickerPopup::onSelect)
             );
-            btn->setTag(i);
-
-            auto menu = CCMenu::create();
-            menu->setPosition({
-                winSize.width / 2,
-                winSize.height / 2 - 20 + yOffset - ((VERSION_NAMES.size() - 1 - i) * 22.f)
-            });
+            btn->setUserObject(CCString::create(ver));
+            btn->setPosition({col == 0 ? xLeft : xRight, y});
             menu->addChild(btn);
-            this->m_mainLayer->addChild(menu);
+
+            col = 1 - col;
+            if (col == 0) y -= 38.f;
         }
+
+        auto currentLabel = CCLabelBMFont::create(
+            ("Current: " + g_currentVersion).c_str(), "chatFont.fnt"
+        );
+        currentLabel->setPosition({winSize.width / 2, 40.f});
+        currentLabel->setScale(0.7f);
+        m_mainLayer->addChild(currentLabel);
 
         return true;
     }
 
-    void onVersionSelect(CCObject* sender) {
-        int idx = sender->getTag();
-        g_currentVersion = static_cast<GDVersion>(idx);
-        Mod::get()->setSavedValue("selected_version", idx);
+    void onSelect(CCObject* sender) {
+        auto btn = static_cast<CCMenuItemSpriteExtra*>(sender);
+        auto str = static_cast<CCString*>(btn->getUserObject());
+        if (!str) return;
 
-        Notification::create(
-            fmt::format("Version set to {}", PROFILES[idx].name),
-            NotificationIcon::Success
-        )->show();
+        std::string ver = str->getCString();
+        g_currentVersion = ver;
+        g_currentLimit = VERSION_LIMITS.at(ver);
 
+        Mod::get()->setSavedValue("selected-version", ver);
+
+        std::string msg = "Editor locked to " + ver;
+        if (g_currentLimit == 0) msg += "\n(Object limit: unlimited)";
+        else msg += "\n(Object limit: " + std::to_string(g_currentLimit) + ")";
+
+        FLAlertLayer::create("Version Editor", msg.c_str(), "OK")->show();
         this->onClose(nullptr);
-
-        if (auto editor = LevelEditorLayer::get()) {
-            if (auto ui = editor->m_editorUI) {
-                ui->reloadItemsInBar(ui->m_tabsArray, ui->m_selectedMode, true);
-            }
-        }
     }
 
 public:
     static VersionPickerPopup* create() {
         auto ret = new VersionPickerPopup();
-        if (ret->initAnchored(220.f, 340.f)) {
+        if (ret->initAnchored(280.f, 280.f)) {
             ret->autorelease();
             return ret;
         }
@@ -125,78 +107,109 @@ public:
     }
 };
 
+// Button injection into EditorUI
 class $modify(MyEditorUI, EditorUI) {
-    bool init(LevelEditorLayer* lel) {
-        if (!EditorUI::init(lel)) return false;
+    bool init(LevelEditorLayer* editorLayer) {
+        if (!EditorUI::init(editorLayer)) return false;
 
-        int saved = Mod::get()->getSavedValue<int>("selected_version", 12);
-        g_currentVersion = static_cast<GDVersion>(std::clamp(saved, 0, 12));
+        // restore last choice
+        auto saved = Mod::get()->getSavedValue<std::string>("selected-version", "2.2");
+        if (VERSION_LIMITS.contains(saved)) {
+            g_currentVersion = saved;
+            g_currentLimit = VERSION_LIMITS.at(saved);
+        }
+
+        auto spr = EditorButtonSprite::createWithSpriteFrameName(
+            "GJ_timeIcon_001.png",
+            0.9f,
+            EditorBaseColor::Cyan
+        );
+        if (!spr) {
+            spr = ButtonSprite::create("VER", "bigFont.fnt", "GJ_button_02.png", 0.6f);
+        }
 
         auto btn = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create("Ver", 40, true, "bigFont.fnt", "GJ_button_05.png", 25.f, 0.6f),
+            spr,
             this,
-            menu_selector(MyEditorUI::onVersionPicker)
+            menu_selector(MyEditorUI::onVersionButton)
         );
+        btn->setID("version-editor-btn"_spr);
+        btn->setScale(0.85f);
 
-        auto menu = CCMenu::create();
-        menu->addChild(btn);
-        menu->setPosition({
-            CCDirector::get()->getWinSize().width - 30.f,
-            CCDirector::get()->getWinSize().height - 30.f
-        });
-        this->addChild(menu, 10);
+        // Prefer the playback / top-right menu if NodeIDs is present
+        if (auto menu = this->getChildByID("playback-menu")) {
+            menu->addChild(btn);
+            if (auto layout = typeinfo_cast<AxisLayout*>(menu->getLayout())) {
+                menu->updateLayout();
+            }
+        } else {
+            // fallback: create our own small menu
+            auto fallback = CCMenu::create();
+            fallback->setID("version-editor-menu"_spr);
+            fallback->setPosition({CCDirector::sharedDirector()->getWinSize().width - 40.f, 40.f});
+            fallback->addChild(btn);
+            this->addChild(fallback);
+        }
 
-        applyVersionRestrictions();
         return true;
     }
 
-    void onVersionPicker(CCObject*) {
+    void onVersionButton(CCObject*) {
         VersionPickerPopup::create()->show();
-    }
-
-    void applyVersionRestrictions() {
-        auto& p = getProfile();
-
-        if (m_shipButton)   { m_shipButton->setVisible(p.hasShip);     m_shipButton->setEnabled(p.hasShip);   }
-        if (m_ballButton)   { m_ballButton->setVisible(p.hasBall);     m_ballButton->setEnabled(p.hasBall);   }
-        if (m_ufoButton)    { m_ufoButton->setVisible(p.hasUFO);       m_ufoButton->setEnabled(p.hasUFO);     }
-        if (m_waveButton)   { m_waveButton->setVisible(p.hasWave);     m_waveButton->setEnabled(p.hasWave);   }
-        if (m_robotButton)  { m_robotButton->setVisible(p.hasRobot);   m_robotButton->setEnabled(p.hasRobot); }
-        if (m_spiderButton) { m_spiderButton->setVisible(p.hasSpider); m_spiderButton->setEnabled(p.hasSpider); }
-        if (m_swingButton)  { m_swingButton->setVisible(p.hasSwing);   m_swingButton->setEnabled(p.hasSwing); }
-
-        if (m_platformerToggle) {
-            m_platformerToggle->setVisible(p.hasPlatformer);
-            m_platformerToggle->setEnabled(p.hasPlatformer);
-        }
-    }
-
-    void onSelectBuildTab(int tab) {
-        auto& p = getProfile();
-        if (tab > p.maxObjectTab) {
-            Notification::create(
-                fmt::format("Tab locked in version {}", p.name),
-                NotificationIcon::Warning
-            )->show();
-            return;
-        }
-        EditorUI::onSelectBuildTab(tab);
     }
 };
 
+// Enforce the limit when placing objects
 class $modify(MyLevelEditorLayer, LevelEditorLayer) {
-    GameObject* createObject(int id, cocos2d::CCPoint pos, bool undo) {
-        auto& p = getProfile();
-        int currentCount = m_objects->count();
+    bool init(GJGameLevel* level, bool noUI) {
+        if (!LevelEditorLayer::init(level, noUI)) return false;
 
-        if (currentCount >= p.objectLimit) {
-            Notification::create(
-                fmt::format("Object limit reached for version {} ({})",
-                    p.name, p.objectLimit),
-                NotificationIcon::Warning
-            )->show();
-            return nullptr;
+        // apply saved default on editor open
+        auto def = Mod::get()->getSettingValue<std::string>("default-version");
+        if (VERSION_LIMITS.contains(def)) {
+            g_currentVersion = def;
+            g_currentLimit = VERSION_LIMITS.at(def);
         }
-        return LevelEditorLayer::createObject(id, pos, undo);
+        return true;
+    }
+
+    // Called whenever the object count changes / objects are added
+    void updateObjectInfoLabel() {
+        LevelEditorLayer::updateObjectInfoLabel();
+
+        if (g_currentLimit > 0 && m_objectCount > g_currentLimit) {
+            // Soft enforce: warn + block further placement via a simple flag
+            // (full hard-block would require deeper CreateObject hooks)
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                FLAlertLayer::create(
+                    "Version Limit",
+                    ("You hit the " + g_currentVersion + " object limit (" +
+                     std::to_string(g_currentLimit) + ").\nDelete some objects or switch version.").c_str(),
+                    "OK"
+                )->show();
+            }
+        }
+    }
+};
+
+// Extra safety: intercept the common “create object” path when possible
+// (EditorUI has many create paths; this covers the main one)
+class $modify(MyEditorUICreate, EditorUI) {
+    void onCreateObject(CCObject* sender) {
+        if (g_currentLimit > 0) {
+            auto lel = LevelEditorLayer::get();
+            if (lel && lel->m_objectCount >= g_currentLimit) {
+                FLAlertLayer::create(
+                    "Limit Reached",
+                    ("Cannot place more objects.\n" + g_currentVersion +
+                     " limit is " + std::to_string(g_currentLimit) + ".").c_str(),
+                    "OK"
+                )->show();
+                return;
+            }
+        }
+        EditorUI::onCreateObject(sender);
     }
 };
