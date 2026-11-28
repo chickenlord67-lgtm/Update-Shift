@@ -33,8 +33,10 @@ jobs:
         with:
           combine: true
           target: ${{ matrix.config.target }}
-          sdk: latest
+          sdk: v6.0.0
           build-config: Release
+          bindings: geode-sdk/bindings
+          bindings-ref: main
 
   package:
     name: Package .geode
